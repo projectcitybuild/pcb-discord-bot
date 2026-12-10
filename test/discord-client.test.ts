@@ -151,7 +151,7 @@ describe('DiscordGateway', () => {
     ],
     [
       'disconnected',
-      '**Discord Account Disconnected**\n\nYour Discord account has been disconnected from your Project City account.',
+      '**Discord Account Disconnected**\n\nYour Discord account has been disconnected from your Project City account. Server roles managed by Project City will be removed.',
     ],
   ] as const)('sends an account %s notification', async (event, message) => {
     const send = vi.fn();

@@ -39,8 +39,6 @@ export class RoleReconciler {
         'Website API returned a different Discord user',
         false,
       );
-    if (!state.linked) return { added: [], removed: [] };
-
     const managed = new Set(state.managed_role_ids);
     const desired = new Set(state.desired_role_ids);
     for (const roleId of desired) {
@@ -50,6 +48,7 @@ export class RoleReconciler {
           false,
         );
     }
+    if (!state.linked) desired.clear();
 
     let member: DiscordMemberSnapshot;
     try {

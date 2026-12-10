@@ -52,7 +52,7 @@ describe('RoleReconciler', () => {
     });
   });
 
-  it('does nothing when roles already match or a user is unlinked', async () => {
+  it('does nothing when roles already match', async () => {
     const matching = setup({}, [managedA, unmanaged]);
     expect(await matching.reconciler.reconcile(userId)).toEqual({
       added: [],
@@ -61,7 +61,9 @@ describe('RoleReconciler', () => {
     expect(matching.discord.addRoles).not.toHaveBeenCalled();
     expect(matching.discord.removeRoles).not.toHaveBeenCalled();
     expect(matching.discord.notifyRoleChange).not.toHaveBeenCalled();
+  });
 
+  it('removes mapped roles from unlinked users without removing cosmetic roles', async () => {
     const unlinked = setup({ linked: false, desired_role_ids: [] }, [
       managedA,
       managedB,
@@ -69,12 +71,30 @@ describe('RoleReconciler', () => {
     ]);
     expect(await unlinked.reconciler.reconcile(userId)).toEqual({
       added: [],
-      removed: [],
+      removed: [managedA, managedB],
     });
-    expect(unlinked.discord.getMember).not.toHaveBeenCalled();
     expect(unlinked.discord.addRoles).not.toHaveBeenCalled();
-    expect(unlinked.discord.removeRoles).not.toHaveBeenCalled();
-    expect(unlinked.discord.notifyRoleChange).not.toHaveBeenCalled();
+    expect(unlinked.discord.removeRoles).toHaveBeenCalledWith(userId, [
+      managedA,
+      managedB,
+    ]);
+    expect(unlinked.discord.removeRoles).not.toHaveBeenCalledWith(userId, [
+      unmanaged,
+    ]);
+    expect(unlinked.discord.notifyRoleChange).toHaveBeenCalledWith(userId, {
+      added: [],
+      removed: [managedA, managedB],
+    });
+  });
+
+  it('does not remove desired mapped roles while removing undesired mapped roles', async () => {
+    const { reconciler, discord } = setup({}, [managedA, managedB, unmanaged]);
+    expect(await reconciler.reconcile(userId)).toEqual({
+      added: [],
+      removed: [managedB],
+    });
+    expect(discord.removeRoles).toHaveBeenCalledWith(userId, [managedB]);
+    expect(discord.removeRoles).not.toHaveBeenCalledWith(userId, [managedA]);
   });
 
   it('removes all managed roles when a linked user has an empty desired set', async () => {
