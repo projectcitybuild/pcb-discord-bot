@@ -9,9 +9,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 jobs:
   test:
@@ -67,8 +65,9 @@ jobs:
         env:
           IMAGE_REPO: ${{ steps.repository.outputs.image-repo }}
         run: |
-          docker buildx build --push --target runtime \
+          docker buildx build --push --target runtime --platform linux/amd64 \
             --tag "$IMAGE_REPO:$GITHUB_SHA" \
+            --tag "$IMAGE_REPO:latest" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --metadata-file "$RUNNER_TEMP/build-metadata.json" .
           digest="$(jq -r '.["containerimage.digest"]' "$RUNNER_TEMP/build-metadata.json")"
