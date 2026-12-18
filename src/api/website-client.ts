@@ -15,6 +15,91 @@ const roleStateSchema = z
 
 export type RoleState = z.infer<typeof roleStateSchema>;
 
+const snowflakeSchema = z.string().regex(/^\d{17,20}$/);
+
+const httpsUrlSchema = z
+  .string()
+  .max(2048)
+  .refine((value) => {
+    try {
+      return new URL(value).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'must be an https URL');
+
+const reviewAttachmentSchema = z
+  .object({
+    id: snowflakeSchema,
+    filename: z.string().min(1).max(255),
+    url: httpsUrlSchema,
+    content_type: z.string().max(255).nullable(),
+    size: z.number().int().min(0).nullable(),
+  })
+  .strict();
+
+const reviewEmbedsSchema = z
+  .array(z.record(z.string(), z.unknown()))
+  .max(10)
+  .refine(
+    (embeds) => phpStyleJsonLength(embeds) <= 65536,
+    'embeds payload is too large',
+  );
+
+const reviewMessagePayloadSchema = z
+  .object({
+    guild_id: snowflakeSchema,
+    parent_channel_id: snowflakeSchema,
+    author: z
+      .object({
+        discord_user_id: snowflakeSchema,
+        username: z.string().max(100),
+        display_name: z.string().max(100).nullable(),
+        avatar_url: httpsUrlSchema.nullable(),
+        is_bot: z.boolean(),
+      })
+      .strict(),
+    content: z.string().max(4000).nullable(),
+    created_at: z.iso.datetime(),
+    edited_at: z.iso.datetime().nullable(),
+    attachments: z.array(reviewAttachmentSchema).max(25),
+    embeds: reviewEmbedsSchema,
+  })
+  .strict();
+
+const reviewThreadPayloadSchema = z
+  .object({
+    guild_id: snowflakeSchema,
+    parent_channel_id: snowflakeSchema,
+    status: z.enum(['active', 'archived', 'deleted']),
+  })
+  .strict();
+
+const reviewAssociationSchema = z
+  .object({
+    guildId: snowflakeSchema,
+    parentChannelId: snowflakeSchema,
+    threadId: snowflakeSchema,
+    starterMessageId: snowflakeSchema,
+    applicationId: z.number().int().positive(),
+  })
+  .strict();
+
+export type ReviewDiscussionMessagePayload = z.input<
+  typeof reviewMessagePayloadSchema
+>;
+export type ReviewDiscussionThreadPayload = z.input<
+  typeof reviewThreadPayloadSchema
+>;
+export type ReviewDiscussionAssociation = z.input<
+  typeof reviewAssociationSchema
+>;
+
+const JSON_HEADERS = {
+  'Content-Type': 'application/json',
+  Accept: 'application/json',
+};
+
 type Fetch = (url: URL, init: RequestInit) => Promise<Response>;
 
 type Token = { value: string; expiresAt: number };
@@ -97,6 +182,110 @@ export class WebsiteClient {
       );
     }
     return parsed.data;
+  }
+
+  async upsertReviewDiscussionMessage(
+    threadId: string,
+    messageId: string,
+    payload: ReviewDiscussionMessagePayload,
+  ): Promise<void> {
+    const endpoint = this.reviewDiscussionEndpoint(
+      `${threadId}/messages/${messageId}`,
+      threadId,
+      messageId,
+    );
+    const body = reviewMessagePayloadSchema.safeParse(payload);
+    if (!body.success)
+      throw new SyncFailure(
+        'Review discussion message payload is invalid',
+        false,
+      );
+    const response = await this.sendAuthorized(endpoint, {
+      method: 'PUT',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body.data),
+    });
+    expectReviewDiscussionSuccess(response, 'message upsert', true);
+  }
+
+  async deleteReviewDiscussionMessage(
+    threadId: string,
+    messageId: string,
+  ): Promise<void> {
+    const endpoint = this.reviewDiscussionEndpoint(
+      `${threadId}/messages/${messageId}`,
+      threadId,
+      messageId,
+    );
+    const response = await this.sendAuthorized(endpoint, { method: 'DELETE' });
+    expectReviewDiscussionSuccess(response, 'message delete', true);
+  }
+
+  async updateReviewDiscussionThread(
+    threadId: string,
+    payload: ReviewDiscussionThreadPayload,
+  ): Promise<void> {
+    const endpoint = this.reviewDiscussionEndpoint(threadId, threadId);
+    const body = reviewThreadPayloadSchema.safeParse(payload);
+    if (!body.success)
+      throw new SyncFailure(
+        'Review discussion thread payload is invalid',
+        false,
+      );
+    const response = await this.sendAuthorized(endpoint, {
+      method: 'PUT',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body.data),
+    });
+    expectReviewDiscussionSuccess(response, 'thread update', true);
+  }
+
+  async associateReviewDiscussion(
+    input: ReviewDiscussionAssociation,
+  ): Promise<void> {
+    const parsed = reviewAssociationSchema.safeParse(input);
+    if (!parsed.success)
+      throw new SyncFailure('Review discussion association is invalid', false);
+    const endpoint = new URL('/v3/discord/review-discussions', this.baseUrl());
+    const response = await this.sendAuthorized(endpoint, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        discussable_type: 'builder_rank_application',
+        discussable_id: parsed.data.applicationId,
+        purpose: 'review',
+        guild_id: parsed.data.guildId,
+        parent_channel_id: parsed.data.parentChannelId,
+        thread_id: parsed.data.threadId,
+        starter_message_id: parsed.data.starterMessageId,
+      }),
+    });
+    expectReviewDiscussionSuccess(response, 'association', false);
+  }
+
+  private reviewDiscussionEndpoint(path: string, ...ids: string[]): URL {
+    if (!ids.every((id) => snowflakeSchema.safeParse(id).success))
+      throw new SyncFailure('Review discussion identifier is invalid', false);
+    return new URL(`/v3/discord/review-discussions/${path}`, this.baseUrl());
+  }
+
+  private async sendAuthorized(url: URL, init: RequestInit): Promise<Response> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const token = await this.getToken();
+      const headers = new Headers(init.headers);
+      headers.set('Authorization', `Bearer ${token}`);
+      const response = await this.requestWithRetries(url, { ...init, headers });
+      if (response.status === 401 || response.status === 403) {
+        this.token = undefined;
+        if (attempt === 0) continue;
+        break;
+      }
+      return response;
+    }
+    throw new SyncFailure(
+      'Website API rejected the machine-client token or scope',
+      false,
+    );
   }
 
   private async getToken(): Promise<string> {
@@ -229,6 +418,37 @@ function isTransient(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
+function expectReviewDiscussionSuccess(
+  response: Response,
+  operation: string,
+  notFoundIsRetryable: boolean,
+): void {
+  if (response.ok) return;
+  if (response.status === 404) {
+    throw new SyncFailure(
+      `Website API has no review discussion for ${operation} (${response.status})`,
+      notFoundIsRetryable,
+    );
+  }
+  if (isTransient(response.status))
+    throw new SyncFailure('Website API temporarily unavailable', true);
+  throw new SyncFailure(
+    `Website API rejected review discussion ${operation} (${response.status})`,
+    false,
+  );
+}
+
+// Mirrors PHP json_encode escaping (escaped slashes and \u-encoded non-ASCII), which the API measures.
+function phpStyleJsonLength(value: unknown): number {
+  return JSON.stringify(value)
+    .replace(/\//g, '\\/')
+    .replace(
+      /[\u0080-\uffff]/g,
+      (character) =>
+        `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    ).length;
+}
+
 function backoff(attempt: number): number {
   return Math.min(250 * 2 ** attempt, 2000);
 }
@@ -247,8 +467,15 @@ async function undiciFetch(url: URL, init: RequestInit): Promise<Response> {
     if (value !== undefined)
       headers.set(name, Array.isArray(value) ? value.join(', ') : value);
   }
-  return new Response(await result.body.text(), {
-    status: result.statusCode,
-    headers,
-  });
+  return new Response(
+    result.statusCode === 204 ||
+      result.statusCode === 205 ||
+      result.statusCode === 304
+      ? null
+      : await result.body.text(),
+    {
+      status: result.statusCode,
+      headers,
+    },
+  );
 }

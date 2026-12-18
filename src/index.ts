@@ -8,11 +8,14 @@ import { SqliteQueue } from './queue/sqlite-queue.js';
 import { QueueWorker } from './queue/worker.js';
 import { RoleReconciler } from './sync/reconciler.js';
 import { WebsiteClient } from './api/website-client.js';
+import { ReviewDiscussionCapture } from './discussions/capture.js';
+import { ReviewDiscussionOutbox } from './discussions/outbox.js';
+import { ReviewDiscussionWorker } from './discussions/worker.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = pino({ level: config.LOG_LEVEL });
-  
+
   await mkdir(dirname(config.SQLITE_PATH), { recursive: true });
 
   const queue = new SqliteQueue(config.SQLITE_PATH, config.QUEUE_MAX_SIZE);
@@ -24,6 +27,22 @@ async function main(): Promise<void> {
     (discordUserId) => website.getDesiredRoles(discordUserId),
   );
   const worker = new QueueWorker(queue, reconciler, config, logger);
+  const discussionOutbox = new ReviewDiscussionOutbox(config.SQLITE_PATH);
+  const discussionWorker = new ReviewDiscussionWorker(
+    discussionOutbox,
+    website,
+    config,
+    logger,
+  );
+  if (config.REVIEW_DISCUSSION_CHANNEL_IDS.length > 0) {
+    const capture = new ReviewDiscussionCapture(
+      config.DISCORD_GUILD_ID,
+      new Set(config.REVIEW_DISCUSSION_CHANNEL_IDS),
+      discussionOutbox,
+      logger,
+    );
+    capture.attach(discord.client);
+  }
   const http = createHttpServer({
     config,
     queue,
@@ -44,8 +63,10 @@ async function main(): Promise<void> {
     if (http.server.listening) await http.close();
 
     await worker.stop();
+    await discussionWorker.stop();
     await discord.stop();
     await website.close();
+    discussionOutbox.close();
     queue.close();
 
     logger.info('Goodbye');
@@ -58,6 +79,7 @@ async function main(): Promise<void> {
     await discord.start();
     await http.listen({ host: config.HOST, port: config.PORT });
     worker.start();
+    discussionWorker.start();
 
     logger.info(
       { host: config.HOST, port: config.PORT, queue: queue.stats() },

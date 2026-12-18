@@ -4,6 +4,17 @@ const snowflake = z
   .string()
   .regex(/^\d{17,20}$/, 'must be a 17-20 digit Discord snowflake');
 
+const snowflakeList = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0),
+  )
+  .pipe(z.array(snowflake));
+
 const environmentSchema = z.object({
   DISCORD_BOT_TOKEN: z.string().min(1),
   DISCORD_GUILD_ID: snowflake,
@@ -14,7 +25,10 @@ const environmentSchema = z.object({
   WEB_API_HOST_HEADER: z.string().min(1).optional(),
   WEB_API_CLIENT_ID: z.string().min(1),
   WEB_API_CLIENT_SECRET: z.string().min(1),
-  WEB_API_SCOPE: z.string().min(1).default('discord.roles.sync'),
+  WEB_API_SCOPE: z
+    .string()
+    .min(1)
+    .default('discord.roles.sync discord.review-discussions.write'),
   WEB_API_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(3000),
   WEB_API_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   WEB_API_MAX_RETRIES: z.coerce.number().int().min(0).max(10).default(3),
@@ -23,16 +37,15 @@ const environmentSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
-  SQLITE_PATH: z
-    .string()
-    .min(1)
-    .default('./data/pcb-discord-bot.sqlite'),
+  SQLITE_PATH: z.string().min(1).default('./data/pcb-discord-bot.sqlite'),
   QUEUE_MAX_SIZE: z.coerce.number().int().positive().default(10000),
   QUEUE_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
   QUEUE_RETRY_BASE_MS: z.coerce.number().int().positive().default(1000),
   QUEUE_RETRY_MAX_MS: z.coerce.number().int().positive().default(60000),
   QUEUE_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(500),
   QUEUE_CONCURRENCY: z.coerce.number().int().positive().max(32).default(4),
+  REVIEW_DISCUSSION_CHANNEL_IDS: snowflakeList,
+  REVIEW_SYNC_MAX_ATTEMPTS: z.coerce.number().int().positive().default(10),
 });
 
 export type AppConfig = z.infer<typeof environmentSchema>;

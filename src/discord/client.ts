@@ -10,11 +10,19 @@ import type {
   DiscordRoleGateway,
   ReconcileResult,
 } from '../sync/reconciler.js';
-import { formatAccountEventMessage, formatRoleChangeMessage } from './messages.js';
+import {
+  formatAccountEventMessage,
+  formatRoleChangeMessage,
+} from './messages.js';
 
 export class DiscordGateway implements DiscordRoleGateway {
   readonly client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMembers,
+      GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.MessageContent,
+    ],
   });
 
   constructor(
@@ -54,7 +62,10 @@ export class DiscordGateway implements DiscordRoleGateway {
         'Discord client ready',
       );
       void this.registerCommands().catch((error: unknown) =>
-        this.logger.error({ err: error }, 'Could not register Discord commands'),
+        this.logger.error(
+          { err: error },
+          'Could not register Discord commands',
+        ),
       );
     });
   }
@@ -84,7 +95,9 @@ export class DiscordGateway implements DiscordRoleGateway {
       await interaction.user.send(
         `Connect your Discord account to your PCB account: ${connectUrl}`,
       );
-      await interaction.editReply('I sent you a private message with the link.');
+      await interaction.editReply(
+        'I sent you a private message with the link.',
+      );
     } catch (error) {
       this.logger.warn(
         { discordUserId: interaction.user.id, err: error },
@@ -107,7 +120,7 @@ export class DiscordGateway implements DiscordRoleGateway {
       guild.members.fetch({ user: discordUserId, force: true }),
       guild.roles.fetch(),
     ]);
-    
+
     return {
       roleIds: new Set(member.roles.cache.keys()),
       validGuildRoleIds: new Set(roles.keys()),
@@ -115,27 +128,21 @@ export class DiscordGateway implements DiscordRoleGateway {
   }
 
   async addRoles(discordUserId: string, roleIds: string[]): Promise<void> {
-    const guild = await this.client.guilds.fetch(this.config.DISCORD_GUILD_ID)
-    const member = await guild.members.fetch({ 
-        user: discordUserId, 
-        force: true,
+    const guild = await this.client.guilds.fetch(this.config.DISCORD_GUILD_ID);
+    const member = await guild.members.fetch({
+      user: discordUserId,
+      force: true,
     });
-    await member.roles.add(
-      roleIds,
-      'PCB website role synchronization',
-    );
+    await member.roles.add(roleIds, 'PCB website role synchronization');
   }
 
   async removeRoles(discordUserId: string, roleIds: string[]): Promise<void> {
-    const guild = await this.client.guilds.fetch(this.config.DISCORD_GUILD_ID)
-    const member = await guild.members.fetch({ 
-        user: discordUserId, 
-        force: true,
+    const guild = await this.client.guilds.fetch(this.config.DISCORD_GUILD_ID);
+    const member = await guild.members.fetch({
+      user: discordUserId,
+      force: true,
     });
-    await member.roles.remove(
-      roleIds,
-      'PCB website role synchronization',
-    );
+    await member.roles.remove(roleIds, 'PCB website role synchronization');
   }
 
   async notifyRoleChange(
@@ -143,7 +150,9 @@ export class DiscordGateway implements DiscordRoleGateway {
     change: ReconcileResult,
   ): Promise<void> {
     try {
-      const guild = await this.client.guilds.fetch(this.config.DISCORD_GUILD_ID);
+      const guild = await this.client.guilds.fetch(
+        this.config.DISCORD_GUILD_ID,
+      );
       const roles = await guild.roles.fetch();
       const user = await this.client.users.fetch(discordUserId);
       const added = change.added.map(
