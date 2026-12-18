@@ -4,6 +4,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    outputs:
+      image-repo:
+        description: Repository the runtime image was pushed to
+        value: ${{ jobs.publish.outputs.image-repo }}
+      image-digest:
+        description: Digest of the pushed runtime image
+        value: ${{ jobs.publish.outputs.image-digest }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
