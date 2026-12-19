@@ -31,15 +31,17 @@ Messages in threads under `REVIEW_DISCUSSION_CHANNEL_IDS` are sent one way to th
 
 Run this once after enabling sync, and to resume after a failure. Stop the bot first so that only one process delivers outbox events.
 
+When running locally, build first with `npm run build`. In production, the image already contains the compiled CLI and the command does not require development dependencies:
+
 ```sh
-npm run backfill:review-discussions -- --dry-run --report backfill-report.json
-npm run backfill:review-discussions -- --report backfill-report.json
+docker compose run --rm pcb-discord-bot npm run backfill:review-discussions -- --dry-run --report /data/backfill-report.json
+docker compose run --rm pcb-discord-bot npm run backfill:review-discussions -- --report /data/backfill-report.json
 ```
 
 - `--dry-run` matches threads and counts messages. It makes no website calls and writes nothing.
 - Each thread is linked to the builder rank application named in its starter message. Threads without exactly one application link are reported as unmatched or ambiguous and are not synced.
 - Re-running is safe. Associations and message upserts are idempotent, and outbox keys are deterministic, so nothing is duplicated.
-- In the container, use `docker compose run --rm pcb-discord-bot node dist/cli/backfill-review-discussions.js --dry-run`.
+- The report is written under `/data` so it persists in the Docker volume.
 
 ## Run locally
 
