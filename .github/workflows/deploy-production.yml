@@ -11,7 +11,7 @@ permissions: {}
 
 jobs:
   publish:
-    uses: ./.github/workflows/publish-image.yml
+    uses: ./.github/workflows/__publish-image.yml
     permissions:
       contents: read
       packages: write

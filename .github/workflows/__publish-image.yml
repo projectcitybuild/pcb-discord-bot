@@ -1,8 +1,6 @@
 name: Publish image
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call:
     outputs:
