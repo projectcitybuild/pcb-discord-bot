@@ -5,7 +5,6 @@ import {
   isManagedThread,
 } from '../src/discussions/normalize.js';
 import type { DiscordMessageSnapshot } from '../src/discussions/normalize.js';
-import { matchStarterMessage } from '../src/discussions/application-matching.js';
 import { guildId, forumId, authorId } from './support/review-fixtures.js';
 
 const snapshot: DiscordMessageSnapshot = {
@@ -131,57 +130,5 @@ describe('isManagedThread', () => {
         managed,
       ),
     ).toBe(false);
-  });
-});
-
-describe('matchStarterMessage', () => {
-  it('extracts the application id from a builder rank review link', () => {
-    expect(
-      matchStarterMessage([
-        'https://projectcity.build/review/builder-ranks/42',
-      ]),
-    ).toEqual({ kind: 'matched', applicationId: 42 });
-    expect(
-      matchStarterMessage([
-        'https://projectcity.build/review/builder-ranks/42/?tab=notes#top',
-      ]),
-    ).toEqual({ kind: 'matched', applicationId: 42 });
-  });
-
-  it('reports a missing starter message or missing link as unmatched', () => {
-    expect(matchStarterMessage(null)).toMatchObject({ kind: 'unmatched' });
-    expect(
-      matchStarterMessage([undefined, 'https://example.test/other/42']),
-    ).toMatchObject({
-      kind: 'unmatched',
-    });
-  });
-
-  it('rejects malformed application ids', () => {
-    for (const url of [
-      'https://projectcity.build/review/builder-ranks/abc',
-      'https://projectcity.build/review/builder-ranks/0',
-      'https://projectcity.build/review/builder-ranks/12abc',
-    ]) {
-      expect(matchStarterMessage([url])).toMatchObject({ kind: 'unmatched' });
-    }
-  });
-
-  it('is ambiguous when the starter links to several distinct applications', () => {
-    expect(
-      matchStarterMessage([
-        'https://projectcity.build/review/builder-ranks/7',
-        'https://projectcity.build/review/builder-ranks/3',
-      ]),
-    ).toEqual({ kind: 'ambiguous', applicationIds: [3, 7] });
-  });
-
-  it('treats repeated links to the same application as a single match', () => {
-    expect(
-      matchStarterMessage([
-        'https://projectcity.build/review/builder-ranks/9',
-        'https://projectcity.build/review/builder-ranks/9',
-      ]),
-    ).toEqual({ kind: 'matched', applicationId: 9 });
   });
 });

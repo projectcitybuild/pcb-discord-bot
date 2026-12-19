@@ -162,9 +162,13 @@ describe('ReviewDiscussionWorker', () => {
       now: 0,
     });
 
-    const result = await createWorker(outbox, website).drain();
+    const worker = createWorker(outbox, website);
+    worker.start();
+    await vi.waitFor(() =>
+      expect(outbox.get('delete')?.status).toBe('delivered'),
+    );
+    await worker.stop();
 
-    expect(result).toEqual({ delivered: 2, failed: 0 });
     expect(website.upsertReviewDiscussionMessage).toHaveBeenCalledTimes(2);
     expect(website.deleteReviewDiscussionMessage).toHaveBeenCalledWith(
       threadId,
@@ -189,11 +193,13 @@ describe('ReviewDiscussionWorker', () => {
     });
     upsert(outbox, 'create', 0);
 
-    const result = await createWorker(outbox, website, {
+    const worker = createWorker(outbox, website, {
       REVIEW_SYNC_MAX_ATTEMPTS: 3,
-    }).drain();
+    });
+    worker.start();
+    await vi.waitFor(() => expect(outbox.get('create')?.status).toBe('failed'));
+    await worker.stop();
 
-    expect(result).toEqual({ delivered: 0, failed: 1 });
     expect(website.upsertReviewDiscussionMessage).toHaveBeenCalledTimes(3);
     expect(outbox.get('create')).toMatchObject({
       status: 'failed',
@@ -217,11 +223,12 @@ describe('ReviewDiscussionWorker', () => {
     });
     upsert(outbox, 'create', 0);
 
-    const result = await createWorker(outbox, website).drain();
+    const worker = createWorker(outbox, website);
+    worker.start();
+    await vi.waitFor(() => expect(outbox.get('create')?.status).toBe('failed'));
+    await worker.stop();
 
-    expect(result).toEqual({ delivered: 0, failed: 1 });
     expect(website.upsertReviewDiscussionMessage).toHaveBeenCalledTimes(1);
-    expect(outbox.get('create')?.status).toBe('failed');
     outbox.close();
   });
 

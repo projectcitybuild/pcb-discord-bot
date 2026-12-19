@@ -13,7 +13,6 @@
     "start": "node --env-file-if-exists=.env dist/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "backfill:review-discussions": "node --env-file-if-exists=.env dist/cli/backfill-review-discussions.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

@@ -17,8 +17,6 @@ export type ReviewDiscussionWorkerConfig = Pick<
   | 'REVIEW_SYNC_MAX_ATTEMPTS'
 >;
 
-export type DrainResult = { delivered: number; failed: number };
-
 type Delivery = Pick<
   WebsiteClient,
   | 'upsertReviewDiscussionMessage'
@@ -53,24 +51,6 @@ export class ReviewDiscussionWorker {
     this.wakePoll?.();
     await this.loopPromise;
     await Promise.all(this.activeTasks);
-  }
-
-  /** Delivers every pending event sequentially, waiting out retry delays. For the backfill CLI. */
-  async drain(): Promise<DrainResult> {
-    const totals: DrainResult = { delivered: 0, failed: 0 };
-    for (;;) {
-      const event = this.outbox.claimNext(new Set(), Date.now());
-      if (event) {
-        const outcome = await this.deliver(event);
-        if (outcome === 'delivered') totals.delivered += 1;
-        if (outcome === 'failed') totals.failed += 1;
-        continue;
-      }
-      if (this.outbox.stats().pending === 0) return totals;
-      await new Promise((resolve) =>
-        setTimeout(resolve, this.config.QUEUE_POLL_INTERVAL_MS),
-      );
-    }
   }
 
   private async run(): Promise<void> {
