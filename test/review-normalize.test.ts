@@ -5,7 +5,11 @@ import {
   isManagedThread,
 } from '../src/discussions/normalize.js';
 import type { DiscordMessageSnapshot } from '../src/discussions/normalize.js';
-import { matchStarterMessage } from '../src/discussions/application-matching.js';
+import {
+  BUILDER_RANK_APPLICATIONS,
+  matchStarterMessage,
+  STAFF_APPLICATIONS,
+} from '../src/discussions/application-matching.js';
 import { guildId, forumId, authorId } from './support/review-fixtures.js';
 
 const snapshot: DiscordMessageSnapshot = {
@@ -137,21 +141,28 @@ describe('isManagedThread', () => {
 describe('matchStarterMessage', () => {
   it('extracts the application id from a builder rank review link', () => {
     expect(
-      matchStarterMessage([
-        'https://projectcity.build/review/builder-ranks/42',
-      ]),
+      matchStarterMessage(
+        ['https://projectcity.build/review/builder-ranks/42'],
+        BUILDER_RANK_APPLICATIONS,
+      ),
     ).toEqual({ kind: 'matched', applicationId: 42 });
     expect(
-      matchStarterMessage([
-        'https://projectcity.build/review/builder-ranks/42/?tab=notes#top',
-      ]),
+      matchStarterMessage(
+        ['https://projectcity.build/review/builder-ranks/42/?tab=notes#top'],
+        BUILDER_RANK_APPLICATIONS,
+      ),
     ).toEqual({ kind: 'matched', applicationId: 42 });
   });
 
   it('reports a missing starter message or missing link as unmatched', () => {
-    expect(matchStarterMessage(null)).toMatchObject({ kind: 'unmatched' });
+    expect(matchStarterMessage(null, BUILDER_RANK_APPLICATIONS)).toMatchObject({
+      kind: 'unmatched',
+    });
     expect(
-      matchStarterMessage([undefined, 'https://example.test/other/42']),
+      matchStarterMessage(
+        [undefined, 'https://example.test/other/42'],
+        BUILDER_RANK_APPLICATIONS,
+      ),
     ).toMatchObject({
       kind: 'unmatched',
     });
@@ -163,25 +174,53 @@ describe('matchStarterMessage', () => {
       'https://projectcity.build/review/builder-ranks/0',
       'https://projectcity.build/review/builder-ranks/12abc',
     ]) {
-      expect(matchStarterMessage([url])).toMatchObject({ kind: 'unmatched' });
+      expect(
+        matchStarterMessage([url], BUILDER_RANK_APPLICATIONS),
+      ).toMatchObject({ kind: 'unmatched' });
     }
   });
 
   it('is ambiguous when the starter links to several distinct applications', () => {
     expect(
-      matchStarterMessage([
-        'https://projectcity.build/review/builder-ranks/7',
-        'https://projectcity.build/review/builder-ranks/3',
-      ]),
+      matchStarterMessage(
+        [
+          'https://projectcity.build/review/builder-ranks/7',
+          'https://projectcity.build/review/builder-ranks/3',
+        ],
+        BUILDER_RANK_APPLICATIONS,
+      ),
     ).toEqual({ kind: 'ambiguous', applicationIds: [3, 7] });
   });
 
   it('treats repeated links to the same application as a single match', () => {
     expect(
-      matchStarterMessage([
-        'https://projectcity.build/review/builder-ranks/9',
-        'https://projectcity.build/review/builder-ranks/9',
-      ]),
+      matchStarterMessage(
+        [
+          'https://projectcity.build/review/builder-ranks/9',
+          'https://projectcity.build/review/builder-ranks/9',
+        ],
+        BUILDER_RANK_APPLICATIONS,
+      ),
     ).toEqual({ kind: 'matched', applicationId: 9 });
+  });
+
+  it('matches staff application review links only for the staff subject', () => {
+    const staffUrl = 'https://projectcity.build/review/staff-applications/12';
+    expect(matchStarterMessage([staffUrl], STAFF_APPLICATIONS)).toEqual({
+      kind: 'matched',
+      applicationId: 12,
+    });
+    expect(
+      matchStarterMessage([staffUrl], BUILDER_RANK_APPLICATIONS),
+    ).toMatchObject({ kind: 'unmatched' });
+    expect(
+      matchStarterMessage(
+        ['https://projectcity.build/review/builder-ranks/12'],
+        STAFF_APPLICATIONS,
+      ),
+    ).toEqual({
+      kind: 'unmatched',
+      reason: 'no staff application link in starter message',
+    });
   });
 });

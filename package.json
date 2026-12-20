@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "backfill:review-discussions": "node --env-file-if-exists=.env dist/cli/backfill-review-discussions.js",
+    "backfill:staff-applications": "node --env-file-if-exists=.env dist/cli/backfill-staff-applications.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

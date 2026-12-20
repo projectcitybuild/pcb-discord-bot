@@ -239,6 +239,42 @@ describe('WebsiteClient review discussions', () => {
     expect(JSON.parse(init.body)).toEqual(messagePayload);
   });
 
+  it('POSTs an association for the given discussable type', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(tokenResponse())
+      .mockResolvedValueOnce(response({ id: 1, status: 'active' }));
+    const client = new WebsiteClient(
+      loadConfig({ ...environment, WEB_API_SCOPE: reviewScope }),
+      fetcher,
+      async () => undefined,
+    );
+
+    await client.associateReviewDiscussion({
+      discussableType: 'staff_application',
+      guildId: environment.DISCORD_GUILD_ID,
+      parentChannelId: '67890123456789012',
+      threadId,
+      starterMessageId: messageId,
+      applicationId: 7,
+    });
+
+    const [url, init] = fetcher.mock.calls[1] ?? [];
+    expect(url.toString()).toBe(
+      'https://api.example.test/v3/discord/review-discussions',
+    );
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({
+      discussable_type: 'staff_application',
+      discussable_id: 7,
+      purpose: 'review',
+      guild_id: environment.DISCORD_GUILD_ID,
+      parent_channel_id: '67890123456789012',
+      thread_id: threadId,
+      starter_message_id: messageId,
+    });
+  });
+
   it('rejects an invalid payload before sending anything', async () => {
     const fetcher = vi.fn();
     const client = new WebsiteClient(

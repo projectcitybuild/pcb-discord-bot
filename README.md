@@ -39,7 +39,15 @@ docker compose run --rm pcb-discord-bot npm run backfill:review-discussions -- -
 ```
 
 - `--dry-run` matches threads and counts messages. It makes no website calls and writes nothing.
-- Each thread is linked to the builder rank application named in its starter message. Threads without exactly one application link are reported as unmatched or ambiguous and are not synced.
+- `backfill:review-discussions` links each thread to the builder rank application named in its starter message. Threads without exactly one application link are reported as unmatched or ambiguous and are not synced.
+- `backfill:staff-applications` does the same for staff applications, using the staff application review link in the starter message. Run it the same way:
+
+  ```sh
+  docker compose run --rm pcb-discord-bot npm run backfill:staff-applications -- --dry-run --report /data/staff-backfill-report.json
+  docker compose run --rm pcb-discord-bot npm run backfill:staff-applications -- --report /data/staff-backfill-report.json
+  ```
+
+- Both commands scan every channel in `REVIEW_DISCUSSION_CHANNEL_IDS`, so threads belonging to the other kind of application are reported as unmatched.
 - Re-running is safe. Associations and message upserts are idempotent, and outbox keys are deterministic, so nothing is duplicated.
 - The report is written under `/data` so it persists in the Docker volume.
 

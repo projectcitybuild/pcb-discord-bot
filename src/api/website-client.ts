@@ -77,6 +77,7 @@ const reviewThreadPayloadSchema = z
 
 const reviewAssociationSchema = z
   .object({
+    discussableType: z.enum(['builder_rank_application', 'staff_application']),
     guildId: snowflakeSchema,
     parentChannelId: snowflakeSchema,
     threadId: snowflakeSchema,
@@ -251,7 +252,7 @@ export class WebsiteClient {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify({
-        discussable_type: 'builder_rank_application',
+        discussable_type: parsed.data.discussableType,
         discussable_id: parsed.data.applicationId,
         purpose: 'review',
         guild_id: parsed.data.guildId,

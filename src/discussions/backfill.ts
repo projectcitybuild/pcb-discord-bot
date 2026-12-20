@@ -5,7 +5,10 @@ import {
   isCapturableDiscordMessage,
   snapshotFromMessage,
 } from './discord-snapshot.js';
-import { matchStarterMessage } from './application-matching.js';
+import {
+  matchStarterMessage,
+  type BackfillSubject,
+} from './application-matching.js';
 import type { DrainResult } from './worker.js';
 import type { OutboxEventInput } from './outbox.js';
 import {
@@ -65,6 +68,7 @@ export type BackfillReport = {
 };
 
 export async function runReviewDiscussionBackfill(input: {
+  subject: BackfillSubject;
   guildId: string;
   forumChannelIds: readonly string[];
   dryRun: boolean;
@@ -88,7 +92,11 @@ export async function runReviewDiscussionBackfill(input: {
     }
   }
   input.logger.info(
-    { threads: discovered.length, dryRun: input.dryRun },
+    {
+      subject: input.subject.discussableType,
+      threads: discovered.length,
+      dryRun: input.dryRun,
+    },
     'Review discussion backfill started',
   );
 
@@ -145,6 +153,7 @@ export async function runReviewDiscussionBackfill(input: {
 }
 
 async function processThread(input: {
+  subject: BackfillSubject;
   guildId: string;
   forumChannelId: string;
   thread: AnyThreadChannel;
@@ -172,6 +181,7 @@ async function processThread(input: {
     const starter = await input.source.fetchStarterMessage(thread);
     const match = matchStarterMessage(
       starter ? starter.embeds.map((embed) => embed.url) : null,
+      input.subject,
     );
     if (match.kind === 'unmatched') {
       outcome.reason = match.reason;
@@ -180,8 +190,7 @@ async function processThread(input: {
     if (match.kind === 'ambiguous') {
       outcome.status = 'ambiguous';
       outcome.applicationIds = match.applicationIds;
-      outcome.reason =
-        'starter message links to multiple builder rank applications';
+      outcome.reason = `starter message links to multiple ${input.subject.label}s`;
       return outcome;
     }
 
@@ -200,6 +209,7 @@ async function processThread(input: {
     if (!sink)
       throw new Error('A backfill sink is required unless running a dry run');
     await sink.associate({
+      discussableType: input.subject.discussableType,
       guildId: input.guildId,
       parentChannelId: forumChannelId,
       threadId: thread.id,

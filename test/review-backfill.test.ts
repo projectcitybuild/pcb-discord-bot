@@ -6,6 +6,10 @@ import {
   type BackfillSink,
   type BackfillSource,
 } from '../src/discussions/backfill.js';
+import {
+  BUILDER_RANK_APPLICATIONS,
+  STAFF_APPLICATIONS,
+} from '../src/discussions/application-matching.js';
 import { ReviewDiscussionOutbox } from '../src/discussions/outbox.js';
 import {
   createDatabasePath,
@@ -117,6 +121,7 @@ describe('runReviewDiscussionBackfill', () => {
     ];
 
     const report = await runReviewDiscussionBackfill({
+      subject: BUILDER_RANK_APPLICATIONS,
       guildId,
       forumChannelIds: [forumId],
       dryRun: true,
@@ -156,6 +161,7 @@ describe('runReviewDiscussionBackfill', () => {
     );
 
     const report = await runReviewDiscussionBackfill({
+      subject: BUILDER_RANK_APPLICATIONS,
       guildId,
       forumChannelIds: [forumId],
       dryRun: false,
@@ -165,6 +171,7 @@ describe('runReviewDiscussionBackfill', () => {
     });
 
     expect(sink.associate).toHaveBeenCalledWith({
+      discussableType: 'builder_rank_application',
       guildId,
       parentChannelId: forumId,
       threadId: archived.thread.id,
@@ -186,6 +193,7 @@ describe('runReviewDiscussionBackfill', () => {
     const entries = [threadWithMessages('42345678901234506', 3)];
     const run = () =>
       runReviewDiscussionBackfill({
+        subject: BUILDER_RANK_APPLICATIONS,
         guildId,
         forumChannelIds: [forumId],
         dryRun: false,
@@ -217,6 +225,7 @@ describe('runReviewDiscussionBackfill', () => {
     });
 
     const report = await runReviewDiscussionBackfill({
+      subject: BUILDER_RANK_APPLICATIONS,
       guildId,
       forumChannelIds: [forumId],
       dryRun: false,
@@ -236,6 +245,7 @@ describe('runReviewDiscussionBackfill', () => {
 
   it('pages through every message in a thread', async () => {
     const report = await runReviewDiscussionBackfill({
+      subject: BUILDER_RANK_APPLICATIONS,
       guildId,
       forumChannelIds: [forumId],
       dryRun: true,
@@ -258,6 +268,7 @@ describe('runReviewDiscussionBackfill', () => {
     );
 
     const report = await runReviewDiscussionBackfill({
+      subject: BUILDER_RANK_APPLICATIONS,
       guildId,
       forumChannelIds: [forumId],
       dryRun: true,
@@ -267,5 +278,40 @@ describe('runReviewDiscussionBackfill', () => {
     });
 
     expect(report.threads[0]?.messageCount).toBe(1);
+  });
+
+  it('links staff application threads as staff applications', async () => {
+    const outbox = new ReviewDiscussionOutbox(createDatabasePath());
+    const sink = liveSink(outbox);
+    const staffThread = threadWithMessages('42345678901234510', 2, {
+      starterUrls: ['https://projectcity.build/review/staff-applications/7'],
+    });
+    const builderThread = threadWithMessages('42345678901234511', 1);
+
+    const report = await runReviewDiscussionBackfill({
+      subject: STAFF_APPLICATIONS,
+      guildId,
+      forumChannelIds: [forumId],
+      dryRun: false,
+      source: fakeSource([staffThread, builderThread]),
+      sink,
+      logger,
+    });
+
+    expect(sink.associate).toHaveBeenCalledOnce();
+    expect(sink.associate).toHaveBeenCalledWith({
+      discussableType: 'staff_application',
+      guildId,
+      parentChannelId: forumId,
+      threadId: staffThread.thread.id,
+      starterMessageId: staffThread.thread.id,
+      applicationId: 7,
+    });
+    expect(report.totals).toMatchObject({
+      matched: 1,
+      unmatched: 1,
+      messagesEnqueued: 2,
+    });
+    outbox.close();
   });
 });
