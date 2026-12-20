@@ -75,11 +75,24 @@ const reviewThreadPayloadSchema = z
   })
   .strict();
 
+const reviewAssociationSchema = z
+  .object({
+    guildId: snowflakeSchema,
+    parentChannelId: snowflakeSchema,
+    threadId: snowflakeSchema,
+    starterMessageId: snowflakeSchema,
+    applicationId: z.number().int().positive(),
+  })
+  .strict();
+
 export type ReviewDiscussionMessagePayload = z.input<
   typeof reviewMessagePayloadSchema
 >;
 export type ReviewDiscussionThreadPayload = z.input<
   typeof reviewThreadPayloadSchema
+>;
+export type ReviewDiscussionAssociation = z.input<
+  typeof reviewAssociationSchema
 >;
 
 const JSON_HEADERS = {
@@ -192,7 +205,7 @@ export class WebsiteClient {
       headers: JSON_HEADERS,
       body: JSON.stringify(body.data),
     });
-    expectReviewDiscussionSuccess(response, 'message upsert');
+    expectReviewDiscussionSuccess(response, 'message upsert', true);
   }
 
   async deleteReviewDiscussionMessage(
@@ -205,7 +218,7 @@ export class WebsiteClient {
       messageId,
     );
     const response = await this.sendAuthorized(endpoint, { method: 'DELETE' });
-    expectReviewDiscussionSuccess(response, 'message delete');
+    expectReviewDiscussionSuccess(response, 'message delete', true);
   }
 
   async updateReviewDiscussionThread(
@@ -224,7 +237,30 @@ export class WebsiteClient {
       headers: JSON_HEADERS,
       body: JSON.stringify(body.data),
     });
-    expectReviewDiscussionSuccess(response, 'thread update');
+    expectReviewDiscussionSuccess(response, 'thread update', true);
+  }
+
+  async associateReviewDiscussion(
+    input: ReviewDiscussionAssociation,
+  ): Promise<void> {
+    const parsed = reviewAssociationSchema.safeParse(input);
+    if (!parsed.success)
+      throw new SyncFailure('Review discussion association is invalid', false);
+    const endpoint = new URL('/v3/discord/review-discussions', this.baseUrl());
+    const response = await this.sendAuthorized(endpoint, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        discussable_type: 'builder_rank_application',
+        discussable_id: parsed.data.applicationId,
+        purpose: 'review',
+        guild_id: parsed.data.guildId,
+        parent_channel_id: parsed.data.parentChannelId,
+        thread_id: parsed.data.threadId,
+        starter_message_id: parsed.data.starterMessageId,
+      }),
+    });
+    expectReviewDiscussionSuccess(response, 'association', false);
   }
 
   private reviewDiscussionEndpoint(path: string, ...ids: string[]): URL {
@@ -385,12 +421,13 @@ function isTransient(status: number): boolean {
 function expectReviewDiscussionSuccess(
   response: Response,
   operation: string,
+  notFoundIsRetryable: boolean,
 ): void {
   if (response.ok) return;
   if (response.status === 404) {
     throw new SyncFailure(
       `Website API has no review discussion for ${operation} (${response.status})`,
-      true,
+      notFoundIsRetryable,
     );
   }
   if (isTransient(response.status))

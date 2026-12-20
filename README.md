@@ -27,6 +27,22 @@ This service syncs website roles to one Discord guild. The PCB API is the source
 
 Messages in threads under `REVIEW_DISCUSSION_CHANNEL_IDS` are sent one way to the website. Bot-authored messages, including the starter message, are ignored. Events are stored in the `review_discussion_outbox` table of the SQLite database before delivery, so pending events survive restarts. Failed events are kept for debugging. Delivery is ordered per thread. Event keys are deterministic, so duplicate gateway deliveries are ignored.
 
+### Backfill existing threads
+
+Run this once after enabling sync, and to resume after a failure. Stop the bot first so that only one process delivers outbox events.
+
+When running locally, build first with `npm run build`. In production, the image already contains the compiled CLI and the command does not require development dependencies:
+
+```sh
+docker compose run --rm pcb-discord-bot npm run backfill:review-discussions -- --dry-run --report /data/backfill-report.json
+docker compose run --rm pcb-discord-bot npm run backfill:review-discussions -- --report /data/backfill-report.json
+```
+
+- `--dry-run` matches threads and counts messages. It makes no website calls and writes nothing.
+- Each thread is linked to the builder rank application named in its starter message. Threads without exactly one application link are reported as unmatched or ambiguous and are not synced.
+- Re-running is safe. Associations and message upserts are idempotent, and outbox keys are deterministic, so nothing is duplicated.
+- The report is written under `/data` so it persists in the Docker volume.
+
 ## Run locally
 
 Set `WEB_NETWORK` to the existing private Docker network shared with Laravel:
